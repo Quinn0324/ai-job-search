@@ -1,3 +1,4 @@
+import os
 import shutil
 import subprocess
 import sys
@@ -5,6 +6,14 @@ import tempfile
 import unittest
 from pathlib import Path
 
+
+# A Western-locale Windows host decodes subprocess output as cp1252 and pipes
+# stdout as cp1252. An ASCII locale codec (C locale, with Python's coercion and
+# UTF-8 mode switched off) is strictly harsher than cp1252, so the Linux CI job
+# reproduces what those users hit.
+LEGACY_LOCALE_ENV = dict(
+    os.environ, LC_ALL="C", PYTHONCOERCECLOCALE="0", PYTHONUTF8="0", PYTHONIOENCODING="cp1252"
+)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = REPO_ROOT / "tools" / "check_upstream_updates.py"
@@ -158,6 +167,36 @@ class UpstreamRefMissingFileTests(UpstreamCheckerRepoFixture):
         self.assertIn("AGENTS.md", result.stdout)
         self.assertNotIn("[OK] All framework files are up to date", result.stdout)
         self.assertIn("[WARNING]", result.stdout)
+
+
+class LegacyLocaleTests(UpstreamCheckerRepoFixture):
+    """`git show <ref>:<file>` returns the upstream file's UTF-8 text. Decoded
+    with the locale's codec, a framework file carrying non-ASCII text crashed
+    the checker with UnicodeDecodeError instead of reporting the update."""
+
+    def setUp(self):
+        super().setUp()
+        self.add_remote("origin", FORK_URL)
+        self.add_remote("upstream", TEMPLATE_URL)
+        rel = ".claude/skills/job-application-assistant/09-web-research.md"
+        (self.root / rel).write_text(
+            "---\nframework_version: 1.1.0\n---\n\n⚠️ Яндекс Łódź\n",
+            encoding="utf-8",
+        )
+        subprocess.run(["git", "commit", "-qam", "upstream: bump 09"], cwd=self.root, check=True, capture_output=True)
+        self.materialize_remote_ref("upstream")
+        subprocess.run(["git", "reset", "-q", "--hard", "HEAD~1"], cwd=self.root, check=True, capture_output=True)
+
+    def test_non_ascii_upstream_file_still_reports_the_update(self):
+        result = subprocess.run(
+            [sys.executable, str(self.root / "tools" / "check_upstream_updates.py"), "--no-fetch"],
+            cwd=self.root, env=LEGACY_LOCALE_ENV, capture_output=True,
+        )
+        stdout = result.stdout.decode("utf-8")
+        stderr = result.stderr.decode("utf-8", "replace")
+        self.assertEqual(result.returncode, 0, stdout + stderr)
+        self.assertNotIn("UnicodeDecodeError", stderr)
+        self.assertIn("09-web-research.md: local 1.0.0 < upstream 1.1.0", stdout)
 
 
 if __name__ == "__main__":

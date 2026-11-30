@@ -1,3 +1,4 @@
+import os
 import shutil
 import subprocess
 import sys
@@ -5,6 +6,14 @@ import tempfile
 import unittest
 from pathlib import Path
 
+
+# A Western-locale Windows host decodes subprocess output as cp1252 and pipes
+# stdout as cp1252. An ASCII locale codec (C locale, with Python's coercion and
+# UTF-8 mode switched off) is strictly harsher than cp1252, so the Linux CI job
+# reproduces what those users hit.
+LEGACY_LOCALE_ENV = dict(
+    os.environ, LC_ALL="C", PYTHONCOERCECLOCALE="0", PYTHONUTF8="0", PYTHONIOENCODING="cp1252"
+)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = REPO_ROOT / "tools" / "upstream_triage.py"
@@ -158,6 +167,30 @@ class MissingUpstreamRefTests(TriageRepoFixture):
         result = self.run_triage()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("was not available", result.stdout)
+
+
+class LegacyLocaleTests(TriageRepoFixture):
+    """patch_id() hashes each upstream commit's full diff, which carries file
+    contents. Decoded with the locale's codec, the first commit touching a file
+    with an emoji variation selector or Cyrillic text - linkedin-search's
+    SKILL.md, add-portal.md and the Unicode test fixtures all qualify - raised
+    UnicodeDecodeError and the report was never written."""
+
+    def test_non_ascii_diff_and_subject_still_produce_the_report(self):
+        self.write("SKILL.md", "## ⚠️ Personal use only\nЯндекс\n")
+        subject = "docs: warn ⚠️ about Яндекс"
+        self.commit(subject)
+        self.set_upstream_to_head()
+        git(self.root, "reset", "--hard", "HEAD~1")
+
+        result = subprocess.run(
+            [sys.executable, str(self.root / "tools" / "upstream_triage.py")],
+            cwd=self.root, env=LEGACY_LOCALE_ENV, capture_output=True,
+        )
+        stderr = result.stderr.decode("utf-8", "replace")
+        self.assertEqual(result.returncode, 0, stderr)
+        self.assertNotIn("UnicodeDecodeError", stderr)
+        self.assertIn(subject, result.stdout.decode("utf-8"))
 
 
 class WorkflowGuardTests(unittest.TestCase):

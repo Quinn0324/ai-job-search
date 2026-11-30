@@ -34,10 +34,14 @@ def _fetch(url, ua):
     # be read by curl as a flag. gate() rebuilds the target as
     # scheme://host/robots.txt before calling here, so this is hardening for
     # direct callers rather than a hole in the gate path itself.
+    # RFC 9309 makes robots.txt UTF-8. Decoding it with the locale's codec
+    # instead (cp1252 on Windows) raised UnicodeDecodeError on, e.g., a Cyrillic
+    # or Polish comment line - and gate() turned that into UNCONFIRMED, refusing
+    # a retry the site's policy permits.
     r = subprocess.run(
         ['curl', '-sS', '-L', '--max-redirs', '5', '--max-time', '12', '-A', ua,
          '-H', 'Accept: text/plain,*/*', '-w', '\n%{http_code}', '--', url],
-        capture_output=True, text=True, timeout=20)
+        capture_output=True, encoding='utf-8', errors='replace', timeout=20)
     if r.returncode != 0:
         raise RuntimeError('curl exit %d' % r.returncode)
     body, _, code = r.stdout.rpartition('\n')

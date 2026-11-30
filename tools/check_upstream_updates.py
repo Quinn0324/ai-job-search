@@ -37,8 +37,26 @@ FRAMEWORK_FILES = [
 UPSTREAM_REPO_SLUG = "MadsLorentzen/ai-job-search"
 
 def run_git(args: list[str]) -> tuple[int, str, str]:
-    res = subprocess.run(["git"] + args, cwd=str(ROOT), capture_output=True, text=True)
+    # `git show <ref>:<file>` returns the upstream file's UTF-8 text. Decoding it
+    # with the locale's codec instead (cp1252 on Windows) garbles it, and raises
+    # UnicodeDecodeError on bytes that codec leaves undefined.
+    res = subprocess.run(
+        ["git"] + args, cwd=str(ROOT), capture_output=True, encoding="utf-8", errors="replace"
+    )
     return res.returncode, res.stdout, res.stderr
+
+
+def _force_utf8_output() -> None:
+    """Write UTF-8 whatever the host's default encoding is.
+
+    A piped stdout on Windows defaults to the ANSI code page (cp1252 on most
+    Western installs), so echoing a git message outside it - or the U+FFFD that
+    errors="replace" substitutes above - raised UnicodeEncodeError.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)  # absent on a StringIO under test
+        if reconfigure:
+            reconfigure(encoding="utf-8")
 
 def get_remote_url(remote_name: str) -> str:
     rc, stdout, _ = run_git(["remote", "get-url", remote_name])
@@ -65,6 +83,7 @@ def parse_semver(version_str: str) -> tuple[int, int, int]:
     return tuple(int(x) for x in match.groups())
 
 def main() -> int:
+    _force_utf8_output()
     parser = argparse.ArgumentParser(description="Check for framework updates upstream.")
     parser.add_argument("--remote", default="upstream", help="Name of the git remote for upstream (default: upstream)")
     parser.add_argument("--branch", default="master", help="Branch name of the upstream repo (default: master)")

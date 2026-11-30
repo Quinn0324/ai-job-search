@@ -37,8 +37,10 @@ import sys
 
 
 def git(*args: str) -> str:
+    # git writes UTF-8. Decoding it with the locale's codec instead - cp1252 on
+    # Windows - garbles a non-ASCII subject or raises UnicodeDecodeError.
     return subprocess.run(
-        ["git", *args], capture_output=True, text=True, check=True
+        ["git", *args], capture_output=True, encoding="utf-8", errors="replace", check=True
     ).stdout
 
 
@@ -48,14 +50,17 @@ def rev_list(range_spec: str) -> list[str]:
 
 
 def patch_id(sha: str) -> str | None:
-    """Stable patch-id for a commit, or None if it has no diff."""
-    show = subprocess.run(
-        ["git", "show", sha], capture_output=True, text=True, check=True
-    ).stdout
-    r = subprocess.run(
-        ["git", "patch-id", "--stable"], input=show, capture_output=True, text=True
-    )
-    line = r.stdout.strip()
+    """Stable patch-id for a commit, or None if it has no diff.
+
+    The diff goes to `git patch-id` as raw bytes, never decoded: it carries file
+    contents, and decoding them with the locale's codec raised UnicodeDecodeError
+    on Windows for the first commit touching a file with an emoji variation
+    selector or Cyrillic text - several shipped files have both. A decode and
+    re-encode round trip could also change the very bytes the id is hashed from.
+    """
+    show = subprocess.run(["git", "show", sha], capture_output=True, check=True).stdout
+    r = subprocess.run(["git", "patch-id", "--stable"], input=show, capture_output=True)
+    line = r.stdout.decode("ascii", errors="replace").strip()
     return line.split()[0] if line else None
 
 
@@ -110,7 +115,21 @@ def commit_cell(short: str, sha: str, slug: str | None) -> str:
     return f"`{short}`"
 
 
+def _force_utf8_output() -> None:
+    """Write UTF-8 whatever the host's default encoding is.
+
+    A piped stdout on Windows defaults to the ANSI code page (cp1252 on most
+    Western installs), so printing a commit subject outside it raised
+    UnicodeEncodeError before the report was written.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)  # absent on a StringIO under test
+        if reconfigure:
+            reconfigure(encoding="utf-8")
+
+
 def main() -> int:
+    _force_utf8_output()
     ap = argparse.ArgumentParser()
     ap.add_argument("--remote", default="upstream")
     ap.add_argument("--branch", default="master")

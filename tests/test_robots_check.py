@@ -9,8 +9,14 @@ means the browser-header retry runs against a site that said no, which is the
 exact boundary this tool exists to hold.
 """
 
+import functools
+import http.server
+import os
+import shutil
 import subprocess
 import sys
+import tempfile
+import threading
 import unittest
 from pathlib import Path
 
@@ -108,6 +114,54 @@ class TestCli(unittest.TestCase):
         )
         # No URL argument: must fail loudly rather than defaulting to "allowed".
         self.assertNotEqual(out.returncode, 0)
+
+
+@unittest.skipUnless(shutil.which("curl"), "robots_check.py fetches with curl")
+class TestNonAsciiPolicyOnLegacyLocale(unittest.TestCase):
+    """RFC 9309 makes robots.txt UTF-8, and _fetch decoded curl's output with the
+    locale's codec. On Windows (cp1252) a Cyrillic or Polish comment raised
+    UnicodeDecodeError, which gate() reports as UNCONFIRMED - refusing a retry
+    the published policy allows. The mocks above replace _fetch, so this runs
+    the real CLI and real curl against a loopback server (no outside network),
+    with an ASCII locale codec: strictly harsher than cp1252."""
+
+    POLICY = "# Правила для роботов — Łódź\nUser-agent: *\nAllow: /\nDisallow: /private/\n"
+
+    def setUp(self):
+        site = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, site, ignore_errors=True)
+        (site / "robots.txt").write_bytes(self.POLICY.encode("utf-8"))
+        handler = functools.partial(QuietHandler, directory=str(site))
+        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+        self.base = f"http://127.0.0.1:{self.server.server_address[1]}"
+
+    def run_gate(self, path):
+        env = dict(
+            os.environ, LC_ALL="C", PYTHONCOERCECLOCALE="0", PYTHONUTF8="0",
+            PYTHONIOENCODING="cp1252", NO_PROXY="127.0.0.1", no_proxy="127.0.0.1",
+        )
+        return subprocess.run(
+            [sys.executable, str(REPO_ROOT / "tools" / "robots_check.py"), self.base + path],
+            env=env, capture_output=True, timeout=60,
+        )
+
+    def test_permitted_path_is_allowed(self):
+        out = self.run_gate("/jobs/123")
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        self.assertIn(b"ALLOWED - robots.txt permits this path", out.stdout)
+
+    def test_disallowed_path_is_still_refused(self):
+        out = self.run_gate("/private/jobs/123")
+        self.assertEqual(out.returncode, 1, out.stdout + out.stderr)
+        self.assertIn(b"DISALLOWED", out.stdout)
+
+
+class QuietHandler(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
 
 
 class TestSoftTwoHundred(unittest.TestCase):
