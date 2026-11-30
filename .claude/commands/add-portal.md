@@ -86,7 +86,7 @@ These conventions are what make portal skills interchangeable for `/scrape` and 
 
 ### File specifics
 
-- **`SKILL.md` frontmatter:** `name`, `version: 1.0.0`, a `description` written for skill triggering - it must name the portal, the market, and include trigger phrases in English **and** the market's language; `context: fork`; `allowed-tools: Bash(bun run skills/<name>/cli/src/cli.ts *)`.
+- **`SKILL.md` frontmatter:** `name`, `version: 1.0.0`, a `description` written for skill triggering - it must name the portal, the market, and include trigger phrases in English **and** the market's language; `context: fork`; `allowed-tools: Bash(bun run .agents/skills/<name>/cli/src/cli.ts *)` - the repo-root path every shipped portal skill declares, and the exact command `/scrape` runs (a `skills/<name>/...` path matches no command anyone runs).
 - **`SKILL.md` body:** what the skill searches, the personal-use warning if Step 2 found terms restrictions, command reference with flags, 4-6 usage examples using the user's market (real cities, realistic roles), output-format table, and a Notes section recording portal quirks found in Step 2. If Step 2.5 found the portal needs a credential, add a **Setup** section naming the service, the exact environment variable to export, and the fact that every call is billed - stated where the user reads it before running the skill, not after.
 - **`url-reference.md`:** the endpoints, parameters table, and response-structure notes from Step 2 - this is the file a future maintainer needs when the portal changes its markup.
 - **`package.json`:** name `<portal>-cli`, `"type": "module"`, scripts `start`, `test` (`bun test --timeout 30000`), and `typecheck` (`tsc --noEmit`); dev-only dependencies in the zero-dependency default.
@@ -131,6 +131,7 @@ Do not proceed to Step 5 until search, detail, and tests all pass.
    (Skip if the skill is zero-dependency and they don't care about typecheck types.)
 3. Note that the skill auto-triggers from its `SKILL.md` description - no other wiring is needed.
 4. CI coverage is also automatic: the `cli-checks` job discovers every `.agents/skills/*/cli/package.json`, so the new CLI's `typecheck` and `test` scripts run on every push to the fork without editing the workflow.
+5. **Permissions are deliberately not automatic.** `.claude/settings.json` pre-approves the shipped portal CLIs one entry each, so a direct call to the new CLI (Step 6's "Try it" line, a manual `detail`) asks for permission until the user chooses otherwise. Tell them so, and if they want it pre-approved, the entry `Bash(bun run .agents/skills/<name>/cli/src/cli.ts:*)` goes into **both** `.claude/settings.json` and `ALLOWED_PERMISSIONS` in `tools/security_guards.py`, in the same commit - CI's `security-guards` job fails any settings entry the guard does not list. Make that edit only on the user's explicit yes: it widens what runs without asking, which is what the guard exists to keep a conscious decision.
 
 ---
 
