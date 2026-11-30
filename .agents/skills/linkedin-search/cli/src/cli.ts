@@ -9,6 +9,7 @@
 
 import { runSearch, type SearchOpts } from "./commands/search.js"
 import { runDetail, type DetailOpts } from "./commands/detail.js"
+import { workTypeFlag } from "./helpers.js"
 
 interface Flags {
   _: string[]
@@ -49,6 +50,7 @@ SEARCH FLAGS
   --jobage <days>         Posted within N days: 1, 7, 14, 30. Default: all.
   --jobage-minutes <n>    Posted within N minutes (sub-day precision). Conflicts with --jobage.
   --remote <mode>         remote | hybrid | onsite. Filter by workplace type.
+                          A bare --remote means remote.
   --page <n>              1-indexed page (10 results/page). Default 1.
   --limit, -n <n>         Cap results emitted (client-side).
   --format <fmt>          json (default) | table | plain.
@@ -160,12 +162,27 @@ async function main(): Promise<number> {
       flags.limit = String(v)
     }
 
+    // A workplace mode the CLI cannot map used to vanish from the request, so
+    // "--remote yes" returned on-site jobs as if they matched - the same silent
+    // discard the unknown-flag check exists to stop. A bare --remote means
+    // "remote", as it does in freehire-search.
+    let remote: string | undefined
+    if (flags.remote !== undefined) {
+      remote = flags.remote === true ? "remote" : String(flags.remote)
+      if (workTypeFlag(remote) === null) {
+        process.stderr.write(
+          JSON.stringify({ error: `--remote must be remote, hybrid or onsite, got "${remote}"`, code: "BAD_ARG" }) + "\n",
+        )
+        return 1
+      }
+    }
+
     const opts: SearchOpts = {
       query: typeof flags.query === "string" ? flags.query : undefined,
       location,
       jobage: flags.jobage ? parseInt(flags.jobage as string, 10) : 9999,
       jobageMinutes: flags["jobage-minutes"] ? parseInt(flags["jobage-minutes"] as string, 10) : undefined,
-      remote: typeof flags.remote === "string" ? flags.remote : undefined,
+      remote,
       page: flags.page ? Math.max(1, parseInt(flags.page as string, 10)) : 1,
       limit: flags.limit ? parseInt(flags.limit as string, 10) : undefined,
       format: (["json", "table", "plain"].includes(fmt) ? fmt : "json") as SearchOpts["format"],

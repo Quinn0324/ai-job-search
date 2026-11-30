@@ -118,6 +118,30 @@ describe("LinkedIn CLI flag validation", () => {
     });
   });
 
+  describe("--remote validation", () => {
+    // workTypeFlag() maps an unknown mode to null and buildUrl then omits
+    // f_WT, so "--remote yes" searched every workplace type while the caller
+    // believed it had filtered to remote jobs. Rejected before dispatch, so
+    // these are network-free.
+    for (const value of ["yes", "true", "remote-only", "wfh"]) {
+      test(`--remote ${value} exits 1 with BAD_ARG instead of dropping the filter`, async () => {
+        const result = await runCLI(["search", "-l", LOCATION, "--remote", value]);
+        expect(result.exitCode).toBe(1);
+        expect(result.stdout).toBe("");
+        const err = parsedStderr(result.stderr);
+        expect(err.code).toBe("BAD_ARG");
+        expect(err.error).toContain(`"${value}"`);
+      });
+    }
+
+    for (const args of [["--remote"], ["--remote", "hybrid"], ["--remote", "On-Site"]]) {
+      test(`${args.join(" ")} passes validation`, async () => {
+        const result = await runCLI(["search", "-l", LOCATION, ...args, "--limit", "1"]);
+        expect(parsedStderr(result.stderr).code).not.toBe("BAD_ARG");
+      });
+    }
+  });
+
   describe("existing validations (regression)", () => {
     test("missing --location exits 1 with NO_LOCATION", async () => {
       const result = await runCLI(["search"]);
