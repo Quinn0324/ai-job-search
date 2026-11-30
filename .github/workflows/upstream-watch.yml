@@ -62,6 +62,9 @@ jobs:
             python tools/upstream_triage.py --remote upstream --branch master
           } > report.md
           cat report.md
+          # The run's summary page always carries the report, so it is readable
+          # even when the rolling issue below cannot be written.
+          cat report.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: Open or update the rolling issue
         env:
@@ -73,6 +76,13 @@ jobs:
           # would land on upstream's tracker instead of the fork's.
           GH_REPO: ${{ github.repository }}
         run: |
+          # GitHub creates forks with Issues turned off, and `gh issue` refuses
+          # to run against such a repo - so on a fresh fork this step failed every
+          # week. Skip it with a pointer instead; the job summary has the report.
+          if [ "$(gh api "repos/$GH_REPO" --jq '.has_issues')" != "true" ]; then
+            echo "::notice::Issues are disabled on $GH_REPO, so the rolling issue was not written. The report is in this run's job summary. To get it as an issue, enable Issues under Settings -> General -> Features."
+            exit 0
+          fi
           title="Upstream sync watch"
           existing=$(gh issue list --state open --search "in:title \"$title\"" \
             --json number,title --jq ".[] | select(.title==\"$title\") | .number" | head -n1)
