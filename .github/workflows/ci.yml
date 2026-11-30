@@ -167,6 +167,15 @@ jobs:
             grep -A3 '^!' cover_example.log
             exit 1
           fi
+      - name: Check cover letter font shapes resolved
+        # A missing font shape is a warning, not an error: \textbf in the
+        # Raleway-Medium body text once rendered at regular weight in a PDF that
+        # compiled cleanly and passed every check below. Fail on any substitution.
+        run: |
+          if grep -n 'LaTeX Font Warning: Font shape' cover_letters/cover_example.log; then
+            echo '::error::cover.cls left a font shape undefined - bold or italic text in cover letters renders in the wrong face'
+            exit 1
+          fi
       - name: Verify extractable PDF text
         run: |
           python3 tools/verify_pdf.py cv/main_example.pdf --min-chars 100
@@ -179,10 +188,14 @@ jobs:
             --contains '[your.email@example.com]' \
             --contains 'Professional Experience' \
             --contains 'Achievement'
+          # '2-3 sentences' matches only if cover.cls ligatures the source's
+          # `2--3` into an en-dash (verify_pdf folds U+2013 to '-'); a literal
+          # double hyphen in the text layer does not contain it.
           python3 tools/verify_pdf.py cover_letters/cover_example.pdf \
             --pages 1 \
             --contains 'your.email@example.com' \
-            --contains 'Dear [Hiring Manager / Team]'
+            --contains 'Dear [Hiring Manager / Team]' \
+            --contains '2-3 sentences'
 
   discover-clis:
     # The matrix is discovered, not hardcoded, so a portal CLI added in a fork

@@ -1,5 +1,5 @@
 % Intro Options
-\ProvidesClass{cover}[2024/04/30 Cover letter class]
+\ProvidesClass{cover}[2026/11/30 Cover letter class]
 \NeedsTeXFormat{LaTeX2e}
 \DeclareOption{print}{\def\@cv@print{}}
 \DeclareOption*{%
@@ -11,7 +11,7 @@
 % Package Imports
 \usepackage[hmargin=2.3cm, vmargin=2.3cm]{geometry}
 \usepackage[hidelinks]{hyperref}
-\usepackage[usenames,dvipsnames]{xcolor}
+\usepackage[dvipsnames]{xcolor}
 \usepackage{titlesec}
 \usepackage[absolute]{textpos}
 \usepackage{fontspec,xltxtra,xunicode}
@@ -25,6 +25,22 @@
 \definecolor{primary}{HTML}{2b2b2b}
 \definecolor{headings}{HTML}{6A6A6A}
 \definecolor{subheadings}{HTML}{333333}
+
+% Font defaults, applied to every \fontspec call below and to the
+% \fontspec[Path = OpenFonts/fonts/raleway/]{Raleway-Medium} wrapper that
+% /apply puts around cover-letter bullet lists.
+%
+% fontspec only enables TeX ligatures for \setmainfont/\setsansfont, never for a
+% bare \fontspec call - and every body-text command here is a bare \fontspec.
+% Without this line `--` printed as two hyphens ("2--3 years"), `---` as three,
+% and ``quotes'' as literal backticks, in a letter that compiled cleanly.
+\defaultfontfeatures{Ligatures=TeX}
+% Raleway-Medium ships no bold or italic face of its own, so \textbf silently
+% rendered at regular weight (a "Font shape ... undefined" warning, no error) -
+% including the bold run-in labels of the itemize pattern in cover_example.tex.
+% Map bold to the bundled Raleway-Bold and slant the upright faces for italic.
+% Keyed on the font name, so the bare \fontspec calls pick it up unchanged.
+\defaultfontfeatures[Raleway-Medium]{BoldFont=Raleway-Bold, AutoFakeSlant=0.2, BoldItalicFont=Raleway-Bold}
 
 % Set main fonts
 \setmainfont[Color=primary, Path = OpenFonts/fonts/lato/,BoldItalicFont=Lato-RegIta,BoldFont=Lato-Reg,ItalicFont=Lato-LigIta]{Lato-Lig}
