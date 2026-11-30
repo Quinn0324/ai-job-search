@@ -38,6 +38,10 @@ Optional arguments:
 
 ### Step 0: Load State
 
+**Paths in this skill.** `search-queries.md` is the only file that lives in this skill's own directory. Every other path here - `job_scraper/seen_jobs.json`, `job_search_tracker.csv`, `tools/job_key.py`, `.agents/skills/` - is relative to the **repository root** (the directory holding `CLAUDE.md`), never to this skill's directory. `/rank` (through `tools/rank_state.py`), `/upskill` and `/notion-sync` all read the state file from the root, so a copy written to `.claude/skills/job-scraper/job_scraper/` is invisible to every one of them: `/rank` reports "not found - run /scrape first" no matter how often `/scrape` runs.
+
+If `.claude/skills/job-scraper/job_scraper/seen_jobs.json` exists (left by a run that resolved the path against this directory), tell the user and offer to move it to the root `job_scraper/` - or, when the root file exists too, to merge its entries in, keeping the root entry on a key collision - before continuing. Never start a fresh state file while an existing history sits in the wrong place.
+
 1. Read `job_scraper/seen_jobs.json` (create if missing - start with `{"seen": {}}`)
 2. Read `job_search_tracker.csv` to extract already-applied companies+roles
 3. Read `search-queries.md` (this directory) for the search strategy

@@ -33,6 +33,8 @@ In targeted mode, derive a slug from the job title and company for the report fi
 
 ## Step 2: Load Data
 
+**Paths in this skill** are relative to the **repository root** (the directory holding `CLAUDE.md`), never to this skill's directory: `job_search_tracker.csv` and `job_scraper/seen_jobs.json` are written there by `/apply`, `/outcome`, `/scrape` and `/rank`, and reports belong in the root `upskill/` folder. Resolved against this directory, the two inputs read as missing - an empty analysis that looks like "no gaps" - and reports land where the next run's Step 2.5 lookup, and so its Step 8 diff, cannot find them. If an earlier run left reports in `.claude/skills/upskill/upskill/`, read them as well for the Step 8 diff and offer to move them to the root `upskill/`.
+
 ### Aggregate mode
 1. Read `job_search_tracker.csv`. Extract all rows. The columns are:
    `date, company, sector, role, role_type, channel, status, contact_person, fit_rating, notes, cv_file, cover_letter_file, source, deadline`
